@@ -1,0 +1,65 @@
+name: Pull jobs and publish
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pull
+  cancel-in-progress: false
+
+jobs:
+  pull:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: Get the private code
+        uses: actions/checkout@v7
+        with:
+          repository: vamshishiva11/jobpuller
+          ssh-key: ${{ secrets.CODE_KEY }}
+          path: app
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - run: pip install -r requirements.txt
+        working-directory: app
+      - name: Restore database
+        uses: actions/cache/restore@v6
+        with:
+          path: app/jobs.db
+          key: jobsdb-${{ github.run_id }}
+          restore-keys: jobsdb-
+      - name: API keys (optional)
+        working-directory: app
+        env:
+          KEYS_JSON: ${{ secrets.KEYS_JSON }}
+        run: if [ -n "$KEYS_JSON" ]; then printf '%s' "$KEYS_JSON" > keys.json; fi
+      - name: Pull jobs
+        working-directory: app
+        run: |
+          if [ ! -f jobs.db ] || [ $((10#$(date -u +%H) % 3)) -eq 0 ]; then mode=sync; else mode=fast; fi
+          python jobpuller.py $mode
+      - name: Build site
+        working-directory: app
+        run: python export.py --prune
+      - name: Save database
+        uses: actions/cache/save@v6
+        with:
+          path: app/jobs.db
+          key: jobsdb-${{ github.run_id }}
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: app/site
+      - id: deploy
+        uses: actions/deploy-pages@v5
