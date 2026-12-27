@@ -2,7 +2,7 @@ name: Pull jobs and publish
 
 on:
   schedule:
-    - cron: "17 * * * *"
+    - cron: "17 11 * * *"      # once a day, 11:17 UTC (6:17 AM Eastern standard time)
   workflow_dispatch:
 
 permissions:
@@ -17,7 +17,7 @@ concurrency:
 jobs:
   pull:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 150
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
@@ -47,9 +47,7 @@ jobs:
         run: if [ -n "$KEYS_JSON" ]; then printf '%s' "$KEYS_JSON" > keys.json; fi
       - name: Pull jobs
         working-directory: app
-        run: |
-          if [ ! -f jobs.db ] || [ $((10#$(date -u +%H) % 3)) -eq 0 ]; then mode=sync; else mode=fast; fi
-          python jobpuller.py $mode
+        run: python -c "import jobpuller as j; j.WD_BUDGET = 3600; j.sync(budget=5400)"
       - name: Build site
         working-directory: app
         run: python export.py --prune
