@@ -5,6 +5,11 @@ on:
     - cron: "0 7 * * *"      # 7:00 AM US Eastern, daylight saving handled by the timezone
       timezone: "America/New_York"
   workflow_dispatch:
+    inputs:
+      pull:
+        description: Pull new jobs (untick to only republish saved jobs)
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -47,6 +52,7 @@ jobs:
           KEYS_JSON: ${{ secrets.KEYS_JSON }}
         run: if [ -n "$KEYS_JSON" ]; then printf '%s' "$KEYS_JSON" > keys.json; fi
       - name: Pull jobs
+        if: github.event_name == 'schedule' || inputs.pull
         working-directory: app
         run: python -c "import jobpuller as j; j.WD_BUDGET = 3600; j.sync(budget=5400)"
       - name: Build site
